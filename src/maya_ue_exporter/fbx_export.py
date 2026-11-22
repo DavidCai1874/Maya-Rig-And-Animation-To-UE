@@ -3,6 +3,7 @@
 from __future__ import absolute_import
 
 import os
+import re
 from contextlib import contextmanager
 
 try:
@@ -90,6 +91,35 @@ def _preserve_export_state():
 def _ensure_fbx_plugin():
     if not cmds.pluginInfo("fbxmaya", query=True, loaded=True):
         cmds.loadPlugin("fbxmaya")
+
+
+@contextmanager
+def _animation_take(start_frame, end_frame):
+    """Crop the exported take, not just the range sampled by the baker."""
+    saved_takes = mel.eval("FBXExportSplitAnimationIntoTakes -q;") or []
+    saved_delete = mel.eval("FBXExportDeleteOriginalTakeOnSplitAnimation -q;")
+    # Parse before changing any settings so existing takes can be restored.
+    takes = []
+    for entry in saved_takes:
+        match = re.fullmatch(r"name=(.*) start=(\S+) end=(\S+)", entry)
+        if match is None:
+            raise RuntimeError("Cannot preserve FBX take settings: {}".format(entry))
+        takes.append(match.groups())
+    try:
+        mel.eval("FBXExportSplitAnimationIntoTakes -c;")
+        _set_option("FBXExportDeleteOriginalTakeOnSplitAnimation", True)
+        mel.eval('FBXExportSplitAnimationIntoTakes -v "Animation" {} {};'.format(
+            int(start_frame), int(end_frame)
+        ))
+        yield
+    finally:
+        mel.eval("FBXExportSplitAnimationIntoTakes -c;")
+        for name, start, end in takes:
+            name = name.replace("\\", "\\\\").replace('"', '\\"')
+            mel.eval('FBXExportSplitAnimationIntoTakes -v "{}" {} {};'.format(
+                name, start, end
+            ))
+        _set_option("FBXExportDeleteOriginalTakeOnSplitAnimation", saved_delete)
 
 
 def _mesh_export_nodes(mesh_transforms):
@@ -186,4 +216,5 @@ def export_animation(output_path, joints, start_frame, end_frame):
         _set_option("FBXExportSkins", False)
         _set_option("FBXExportShapes", False)
         _set_option("FBXExportInputConnections", False)
-        _export_selected(output_path, list(joints))
+        with _animation_take(start_frame, end_frame):
+            _export_selected(output_path, list(joints))
