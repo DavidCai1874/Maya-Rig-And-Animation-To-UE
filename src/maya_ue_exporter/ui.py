@@ -51,6 +51,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         output_layout.addWidget(QtWidgets.QLabel("Output Folder"), 1, 0)
         output_layout.addWidget(self.output_edit, 1, 1)
         output_layout.addWidget(self.browse_button, 1, 2)
+        self.fill_ue_button = QtWidgets.QPushButton("Fill UE Path")
+        output_layout.addWidget(self.fill_ue_button, 1, 3)
         output_layout.setColumnStretch(1, 1)
         root_layout.addWidget(output_group)
 
@@ -111,6 +113,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
 
     def _connect_signals(self):
         self.browse_button.clicked.connect(self._browse_output)
+        self.fill_ue_button.clicked.connect(self._fill_ue_path)
         self.capture_button.clicked.connect(self._capture_selection)
         self.timeline_button.clicked.connect(self._use_timeline_range)
         self.export_rig_button.clicked.connect(self._export_rig)
@@ -122,6 +125,15 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     def _set_default_values(self):
         self.output_edit.setText(maya_scene.default_output_directory())
         self._use_timeline_range()
+
+    def _fill_ue_path(self):
+        root = self.output_edit.text().strip()
+        content = os.path.join(root, "Content")
+        if not root or not os.path.isdir(content):
+            self._show_error("Choose a UE project folder containing Content.")
+            return
+        self.output_edit.setText(os.path.normpath(os.path.join(content, "Temporal")))
+        self._update_previews()
 
     def _browse_output(self):
         directory = QtWidgets.QFileDialog.getExistingDirectory(

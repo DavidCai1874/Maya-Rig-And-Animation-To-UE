@@ -79,6 +79,11 @@ src/maya_ue_exporter/
   ui.py          # Dockable PySide2/PySide6 window
 ```
 
-## Current Scope
+## Import into Unreal Engine 5.8
 
-This release implements the Maya exporter only. Automated Unreal Engine import, Skeleton matching, and Content Browser routing are planned for a later stage.
+1. Copy `unreal/TemporalImporter` into the project's `Plugins` directory. Build the project Editor target and enable **Maya Temporal Importer**.
+2. In Maya, browse to the folder containing your `.uproject` and click **Fill UE Path**. Export creates `Content/Temporal` as needed. You can also enter an ordinary output directory directly.
+3. In Unreal Editor, choose **Tools → Import from Temporal**. The command reads FBX files directly inside that folder and processes rigs before animations. If automatic source-file monitoring prompts to import the staged FBXs, dismiss that prompt.
+4. Find each rig under `/Game/Character/<Name>/V###` and clips under `/Game/Character/<Name>/Animations`. Save the imported assets.
+
+Each new rig version gets a separate Skeleton. New animations use the highest numeric rig version available for the longest matching character prefix. A single Skeleton directly in the character folder can serve as an unversioned fallback. Existing versioned rigs and existing animation packages are skipped on subsequent scans. Export a new animation version to import it against a newer rig.
