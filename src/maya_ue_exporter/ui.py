@@ -21,6 +21,11 @@ WINDOW_OBJECT_NAME = "MayaUEFbxExporter"
 _WINDOW = None
 
 
+class AnimationVersionSpinBox(QtWidgets.QSpinBox):
+    def textFromValue(self, value):
+        return "{:03d}".format(value)
+
+
 class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     """Capture a Maya character selection and export rig or animation FBX."""
 
@@ -86,6 +91,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         )
         animation_layout = QtWidgets.QGridLayout(animation_group)
         self.sequence_edit = QtWidgets.QLineEdit()
+        self.version_spin = AnimationVersionSpinBox()
+        self.version_spin.setRange(1, 2147483647)
         self.start_spin = QtWidgets.QSpinBox()
         self.end_spin = QtWidgets.QSpinBox()
         for spinbox in (self.start_spin, self.end_spin):
@@ -94,7 +101,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.animation_preview = QtWidgets.QLabel("-")
         self.export_animation_button = QtWidgets.QPushButton("Export Animation")
         animation_layout.addWidget(QtWidgets.QLabel("Sequence Name"), 0, 0)
-        animation_layout.addWidget(self.sequence_edit, 0, 1, 1, 3)
+        animation_layout.addWidget(self.sequence_edit, 0, 1)
+        animation_layout.addWidget(QtWidgets.QLabel("Version"), 0, 2)
+        animation_layout.addWidget(self.version_spin, 0, 3)
         animation_layout.addWidget(QtWidgets.QLabel("Start"), 1, 0)
         animation_layout.addWidget(self.start_spin, 1, 1)
         animation_layout.addWidget(QtWidgets.QLabel("End"), 1, 2)
@@ -119,6 +128,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.export_rig_button.clicked.connect(self._export_rig)
         self.export_animation_button.clicked.connect(self._export_animation)
         self.name_edit.textChanged.connect(self._update_previews)
+        self.version_spin.valueChanged.connect(self._update_previews)
         self.sequence_edit.textChanged.connect(self._update_previews)
         self.output_edit.textChanged.connect(self._update_previews)
 
@@ -215,20 +225,19 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     def _rig_output_path(self):
         directory = self._output_directory()
         stem = model.rig_stem(self.name_edit.text())
-        version = model.next_version(directory, stem)
-        return os.path.join(directory, model.versioned_filename(stem, version))
+        return os.path.join(directory, stem + ".fbx")
 
     def _animation_output_path(self):
         directory = self._output_directory()
         stem = model.animation_stem(self.name_edit.text(), self.sequence_edit.text())
-        version = model.next_version(directory, stem)
+        version = self.version_spin.value()
         return os.path.join(directory, model.versioned_filename(stem, version))
 
     def _update_previews(self, *unused):
         try:
             self.rig_preview.setText(os.path.basename(self._rig_output_path()))
         except ValueError:
-            self.rig_preview.setText("Name_Rig_V001.fbx")
+            self.rig_preview.setText("Name_Rig.fbx")
 
         try:
             self.animation_preview.setText(
@@ -263,12 +272,21 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
                     "IK/FK selection differs from the last Rig export. "
                     "Restore the same options or capture the selection again."
                 )
+            if os.path.exists(output_path):
+                choice = QtWidgets.QMessageBox.question(
+                    self, "Replace animation FBX?", output_path,
+                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                    QtWidgets.QMessageBox.No,
+                )
+                if choice != QtWidgets.QMessageBox.Yes:
+                    return
             fbx_export.export_animation(
                 output_path,
                 joints,
                 self.start_spin.value(),
                 self.end_spin.value(),
             )
+            self.version_spin.stepUp()
             self._set_status("Exported animation: {}".format(output_path))
             self._update_previews()
         except Exception as exc:

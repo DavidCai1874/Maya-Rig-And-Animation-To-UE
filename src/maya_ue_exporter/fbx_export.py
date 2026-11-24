@@ -154,9 +154,6 @@ def _temporary_fbx_path(output_path):
 def _export_selected(output_path, nodes):
     if not nodes:
         raise ValueError("There are no nodes to export.")
-    if os.path.exists(output_path):
-        raise ValueError("The output FBX already exists: {}".format(output_path))
-
     output_directory = os.path.dirname(output_path)
     if not os.path.isdir(output_directory):
         os.makedirs(output_directory)

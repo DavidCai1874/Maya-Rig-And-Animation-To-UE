@@ -2,7 +2,6 @@
 
 from __future__ import absolute_import
 
-import os
 import re
 from collections import OrderedDict
 
@@ -77,23 +76,6 @@ def animation_stem(name, sequence_name):
         validate_name_component(name, "Name"),
         validate_name_component(sequence_name, "Sequence Name"),
     )
-
-
-def next_version(output_directory, stem):
-    """Return one plus the highest ``_V###.fbx`` version in a directory."""
-    if not output_directory or not os.path.isdir(output_directory):
-        return 1
-
-    pattern = re.compile(
-        r"^{}_V(\d+)\.fbx$".format(re.escape(stem)),
-        re.IGNORECASE,
-    )
-    highest = 0
-    for filename in os.listdir(output_directory):
-        match = pattern.match(filename)
-        if match:
-            highest = max(highest, int(match.group(1)))
-    return highest + 1
 
 
 def versioned_filename(stem, version):

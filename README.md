@@ -9,11 +9,11 @@ A dockable Maya tool for exporting Unreal Engine-ready rig and animation FBX fil
 - Groups numbered joints such as `L_Arm_IK_01` through `L_Arm_IK_04` into one `L_Arm_IK` checkbox.
 - Exports a rig FBX containing the enabled joints and meshes, with animation disabled.
 - Exports an animation FBX containing joints only, with the selected frame range baked at one sample per frame.
-- Automatically generates and increments versioned filenames:
-  - `Name_Rig_V001.fbx`
+- Uses these export filenames:
+  - `Name_Rig.fbx`
   - `Name_SequenceName_V001.fbx`
 - Restores the original Maya selection and FBX export settings after each export.
-- Writes through a temporary FBX before moving it to the final versioned path.
+- Writes through a temporary FBX before moving it to the final path.
 
 ## Compatibility
 
@@ -50,14 +50,14 @@ The same code can be saved as a Maya Shelf button. The exporter loads Maya's bun
 
 `Use Timeline Range` copies Maya's current playback range into the animation fields.
 
-The exporter scans the output directory and uses the next available version instead of overwriting an existing FBX. After a successful rig export, the window also remembers its joint profile and prevents animation export if the IK/FK selection has changed. Click `Use Current Selection` again to begin a new profile.
+Each window opens with animation version 001. Use the arrows to change it. A successful export advances the number by one. Repeating a rig export replaces the staged rig FBX. After a successful rig export, the window also remembers its joint profile and prevents animation export if the IK/FK selection has changed. Click `Use Current Selection` again to begin a new profile.
 
 ## Naming Examples
 
 With `Name` set to `Hero`:
 
 ```text
-Hero_Rig_V001.fbx
+Hero_Rig.fbx
 ```
 
 With `Sequence Name` set to `Run_Fwd`:
@@ -66,14 +66,14 @@ With `Sequence Name` set to `Run_Fwd`:
 Hero_Run_Fwd_V001.fbx
 ```
 
-Each rig and sequence has an independent version counter.
+An existing animation FBX requires confirmation before replacement.
 
 ## Code Structure
 
 ```text
 src/maya_ue_exporter/
   __init__.py    # Public show() entry point
-  model.py       # Naming, IK/FK grouping, and version discovery
+  model.py       # Naming, IK/FK grouping, and animation filename formatting
   maya_scene.py  # Maya selection and timeline access
   fbx_export.py  # Rig and animation FBX export profiles
   ui.py          # Dockable PySide2/PySide6 window
@@ -84,6 +84,8 @@ src/maya_ue_exporter/
 1. Copy `unreal/TemporalImporter` into the project's `Plugins` directory. Build the project Editor target and enable **Maya Temporal Importer**.
 2. In Maya, browse to the folder containing your `.uproject` and click **Fill UE Path**. Export creates `Content/Temporal` as needed. You can also enter an ordinary output directory directly.
 3. In Unreal Editor, choose **Tools → Import from Temporal**. The command reads FBX files directly inside that folder and processes rigs before animations. If automatic source-file monitoring prompts to import the staged FBXs, dismiss that prompt.
-4. Find each rig under `/Game/Character/<Name>/V###` and clips under `/Game/Character/<Name>/Animations`. Save the imported assets.
+4. The importer checks the whole batch for existing rigs before importing anything. A conflict dialog lists the existing assets. To replace a rig, manually remove the old rig, import again, and retarget existing animations as needed.
+5. Rigs are stored directly under `/Game/Character/<Name>`. Animations use that character's Skeleton and go into its `Animations` folder. Importing the same animation version updates its asset.
+6. Use **Go To** beside any imported folder in the results window to open it in the Content Browser. The window stays open.
 
-Each new rig version gets a separate Skeleton. New animations use the highest numeric rig version available for the longest matching character prefix. A single Skeleton directly in the character folder can serve as an unversioned fallback. Existing versioned rigs and existing animation packages are skipped on subsequent scans. Export a new animation version to import it against a newer rig.
+Reserve `Content/Temporal` for staging. After a successful batch save, the importer clears its files and subdirectories. A conflict, import error, or save failure retains the sources. If a later file fails after earlier assets were created, inspect those assets before retrying. Existing versioned rig folders are managed manually.
