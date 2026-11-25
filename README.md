@@ -50,6 +50,10 @@ The same code can be saved as a Maya Shelf button. The exporter loads Maya's bun
 
 `Use Timeline Range` copies Maya's current playback range into the animation fields.
 
+Sequence Name unlocks once you capture joints and enter a valid rig Name. You can then export animation directly.
+
+**Save Info...** writes a JSON file for the current saved Maya scene. It stores the captured joints and meshes, enabled IK/FK groups, names, output folder, frame range, next animation version, and paths of successful exports. The file dialog starts beside the scene. Open the same scene and click **Load Info...** to restore the settings and select the enabled joints. For referenced characters, load the original reference instance first. The exporter reports missing or ambiguous nodes before changing the selection. Opening a fresh exporter window starts with default settings until you load a file.
+
 Each window opens with animation version 001. Use the arrows to change it. A successful export advances the number by one. Repeating a rig export replaces the staged rig FBX. After a successful rig export, the window also remembers its joint profile and prevents animation export if the IK/FK selection has changed. Click `Use Current Selection` again to begin a new profile.
 
 ## Naming Examples
@@ -77,6 +81,7 @@ src/maya_ue_exporter/
   maya_scene.py  # Maya selection and timeline access
   fbx_export.py  # Rig and animation FBX export profiles
   ui.py          # Dockable PySide2/PySide6 window
+  session_info.py # Manual JSON snapshots and same-scene node resolution
 ```
 
 ## Import into Unreal Engine 5.8

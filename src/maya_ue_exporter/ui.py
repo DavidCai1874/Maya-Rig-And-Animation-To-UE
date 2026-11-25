@@ -15,6 +15,7 @@ except ImportError:
 from . import fbx_export
 from . import maya_scene
 from . import model
+from . import session_info
 
 
 WINDOW_OBJECT_NAME = "MayaUEFbxExporter"
@@ -35,6 +36,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.setWindowTitle("Maya to UE FBX Exporter")
         self.setMinimumWidth(440)
 
+        self._scene = None
+        self._exports = []
         self._capture = None
         self._rig_profile = None
         self._group_checkboxes = {}
@@ -101,7 +104,11 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.animation_preview = QtWidgets.QLabel("-")
         self.export_animation_button = QtWidgets.QPushButton("Export Animation")
         animation_layout.addWidget(QtWidgets.QLabel("Sequence Name"), 0, 0)
-        animation_layout.addWidget(self.sequence_edit, 0, 1)
+        name_row = QtWidgets.QHBoxLayout()
+        name_row.addWidget(self.sequence_edit)
+        self.lock_hint = QtWidgets.QLabel("(unlock after select and name the rig)")
+        name_row.addWidget(self.lock_hint)
+        animation_layout.addLayout(name_row, 0, 1)
         animation_layout.addWidget(QtWidgets.QLabel("Version"), 0, 2)
         animation_layout.addWidget(self.version_spin, 0, 3)
         animation_layout.addWidget(QtWidgets.QLabel("Start"), 1, 0)
@@ -115,12 +122,20 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         animation_layout.setColumnStretch(3, 1)
         root_layout.addWidget(animation_group)
 
+        info_row = QtWidgets.QHBoxLayout()
+        self.save_button = QtWidgets.QPushButton("Save Info...")
+        self.load_button = QtWidgets.QPushButton("Load Info...")
+        info_row.addWidget(self.save_button)
+        info_row.addWidget(self.load_button)
+        root_layout.addLayout(info_row)
         self.status_label = QtWidgets.QLabel("Ready")
         self.status_label.setWordWrap(True)
         root_layout.addWidget(self.status_label)
         root_layout.addStretch(1)
 
     def _connect_signals(self):
+        self.save_button.clicked.connect(self._save_info)
+        self.load_button.clicked.connect(self._load_info)
         self.browse_button.clicked.connect(self._browse_output)
         self.fill_ue_button.clicked.connect(self._fill_ue_path)
         self.capture_button.clicked.connect(self._capture_selection)
@@ -162,24 +177,34 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
 
     def _capture_selection(self):
         try:
-            self._capture = maya_scene.capture_selection()
+            capture = maya_scene.capture_selection()
+            scene = session_info.scene_path()
+            if (self._capture is None or self._capture.joints != capture.joints
+                    or self._capture.mesh_transforms != capture.mesh_transforms or self._scene != scene):
+                self._exports = []
+            self._scene = scene
             self._rig_profile = None
-            self._clear_optional_checkboxes()
-            self.no_optional_label.setVisible(not bool(self._capture.optional_groups))
-
-            for label, nodes in self._capture.optional_groups.items():
-                checkbox = QtWidgets.QCheckBox(
-                    "{}  ({} joints)".format(label, len(nodes))
-                )
-                checkbox.setChecked(True)
-                checkbox.stateChanged.connect(self._update_selection_summary)
-                self.optional_layout.addWidget(checkbox)
-                self._group_checkboxes[label] = checkbox
-
-            self._update_selection_summary()
+            self._apply_capture(capture, capture.optional_groups)
             self._set_status("Selection captured.")
         except Exception as exc:
             self._show_error(str(exc))
+
+    def _apply_capture(self, capture, enabled):
+        self._capture = capture
+        self._clear_optional_checkboxes()
+        self.no_optional_label.setVisible(not bool(self._capture.optional_groups))
+
+        for label, nodes in self._capture.optional_groups.items():
+            checkbox = QtWidgets.QCheckBox(
+                "{}  ({} joints)".format(label, len(nodes))
+            )
+            checkbox.setChecked(label in enabled)
+            checkbox.stateChanged.connect(self._update_selection_summary)
+            self.optional_layout.addWidget(checkbox)
+            self._group_checkboxes[label] = checkbox
+
+        self._update_selection_summary()
+        self._update_previews()
 
     def _enabled_groups(self):
         return [
@@ -235,6 +260,15 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
 
     def _update_previews(self, *unused):
         try:
+            model.rig_stem(self.name_edit.text())
+            unlocked = self._capture is not None
+        except ValueError:
+            unlocked = False
+        self.sequence_edit.setEnabled(unlocked)
+        self.lock_hint.setVisible(not unlocked)
+        self.export_animation_button.setEnabled(unlocked)
+        self.save_button.setEnabled(unlocked)
+        try:
             self.rig_preview.setText(os.path.basename(self._rig_output_path()))
         except ValueError:
             self.rig_preview.setText("Name_Rig.fbx")
@@ -257,6 +291,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
                 joints,
                 self._capture.mesh_transforms,
             )
+            self._exports.append(output_path)
             self._rig_profile = tuple(joints)
             self._set_status("Exported rig: {}".format(output_path))
             self._update_previews()
@@ -286,9 +321,64 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
                 self.start_spin.value(),
                 self.end_spin.value(),
             )
+            self._exports.append(output_path)
             self.version_spin.stepUp()
             self._set_status("Exported animation: {}".format(output_path))
             self._update_previews()
+        except Exception as exc:
+            self._show_error(str(exc))
+
+    def _save_info(self):
+        try:
+            scene = session_info.scene_path()
+            if not scene:
+                raise ValueError("Save the Maya scene before saving rig info.")
+            if self._scene and scene != self._scene:
+                raise ValueError("Capture the rig in the current scene first.")
+            capture = self._capture
+            name = model.validate_name_component(self.name_edit.text(), "Name")
+            default = os.path.join(os.path.dirname(scene), name + ".rig-info.json")
+            path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save Rig Info", default, "JSON (*.json)")
+            if not path:
+                return
+            data = dict(format=1, scene=scene, name=name, sequence=self.sequence_edit.text(),
+                        output=self.output_edit.text(), version=self.version_spin.value(),
+                        start=self.start_spin.value(), end=self.end_spin.value(),
+                        joints=[session_info.describe(n) for n in capture.joints],
+                        meshes=[session_info.describe(n) for n in capture.mesh_transforms],
+                        groups=self._enabled_groups(), exports=self._exports, profile=None)
+            if self._rig_profile is not None:
+                indices = {node: i for i, node in enumerate(capture.joints)}
+                data["profile"] = [indices[node] for node in self._rig_profile]
+            session_info.save(path, data)
+            self._scene = scene
+            self._set_status("Saved rig info: " + path)
+        except Exception as exc:
+            self._show_error(str(exc))
+
+    def _load_info(self):
+        try:
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self, "Load Rig Info", maya_scene.default_output_directory(), "JSON (*.json)")
+            if not path:
+                return
+            data, capture, profile = session_info.load(path)
+            selected = capture.joints_for_groups(data["groups"])
+            if selected:
+                cmds.select(selected, replace=True, noExpand=True)
+            else:
+                cmds.select(clear=True)
+            self.name_edit.setText(data["name"])
+            self.sequence_edit.setText(data["sequence"])
+            self.output_edit.setText(data["output"])
+            self.version_spin.setValue(data["version"])
+            self.start_spin.setValue(data["start"])
+            self.end_spin.setValue(data["end"])
+            self._rig_profile = profile
+            self._exports = data["exports"]
+            self._scene = data["scene"]
+            self._apply_capture(capture, data["groups"])
+            self._set_status("Loaded rig info: " + path)
         except Exception as exc:
             self._show_error(str(exc))
 
