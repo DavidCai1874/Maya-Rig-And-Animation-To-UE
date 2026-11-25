@@ -363,7 +363,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             if not path:
                 return
             data, capture, profile = session_info.load(path)
-            selected = capture.joints_for_groups(data["groups"])
+            selected = capture.joints_for_groups(data["groups"]) + capture.mesh_transforms
             if selected:
                 cmds.select(selected, replace=True, noExpand=True)
             else:
