@@ -75,6 +75,11 @@ def load(path):
         if type(data[key]) is not int or not low <= data[key] <= high:
             raise ValueError("Invalid " + key)
     missing = []
+    if "selected_paths" in data:
+        paths = data["selected_paths"]
+        if not isinstance(paths, list) or not all(isinstance(p, str) and p.startswith("|") for p in paths):
+            raise ValueError("Invalid saved selection.")
+        missing.extend(p for p in paths if p not in (cmds.ls(p, long=True) or []))
     resolved = {}
     for key in ("joints", "meshes"):
         nodes = []

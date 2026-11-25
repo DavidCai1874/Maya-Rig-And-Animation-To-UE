@@ -336,6 +336,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             if self._scene and scene != self._scene:
                 raise ValueError("Capture the rig in the current scene first.")
             capture = self._capture
+            selected_paths = maya_scene.selected_paths_for_info()
             name = model.validate_name_component(self.name_edit.text(), "Name")
             default = os.path.join(os.path.dirname(scene), name + ".rig-info.json")
             path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save Rig Info", default, "JSON (*.json)")
@@ -346,7 +347,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
                         start=self.start_spin.value(), end=self.end_spin.value(),
                         joints=[session_info.describe(n) for n in capture.joints],
                         meshes=[session_info.describe(n) for n in capture.mesh_transforms],
-                        groups=self._enabled_groups(), exports=self._exports, profile=None)
+                        groups=self._enabled_groups(), exports=self._exports, profile=None,
+                        selected_paths=selected_paths)
             if self._rig_profile is not None:
                 indices = {node: i for i, node in enumerate(capture.joints)}
                 data["profile"] = [indices[node] for node in self._rig_profile]
@@ -363,7 +365,10 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             if not path:
                 return
             data, capture, profile = session_info.load(path)
-            selected = capture.joints_for_groups(data["groups"]) + capture.mesh_transforms
+            if "selected_paths" in data:
+                selected = data["selected_paths"]
+            else:
+                selected = capture.joints_for_groups(data["groups"]) + capture.mesh_transforms
             if selected:
                 cmds.select(selected, replace=True, noExpand=True)
             else:

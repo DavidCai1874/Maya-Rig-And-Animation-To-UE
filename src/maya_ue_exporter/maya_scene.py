@@ -98,6 +98,23 @@ def _mesh_shapes_below(node, maya_cmds):
     return shapes
 
 
+def selected_paths_for_info():
+    """Snapshot selected DAG objects and the mesh transforms beneath each one."""
+    paths = []
+    for node in cmds.ls(selection=True, objectsOnly=True, long=True) or []:
+        if not node.startswith("|"):
+            continue
+        if cmds.nodeType(node) == "mesh":
+            paths.append(node.rsplit("|", 1)[0])
+            continue
+        paths.append(node)
+        shapes = cmds.ls(node, dag=True, type="mesh", noIntermediate=True, long=True, allPaths=True) or []
+        for shape in shapes:
+            if shape.startswith(node + "|"):
+                paths.append(shape.rsplit("|", 1)[0])
+    return _unique(paths)
+
+
 def capture_selection(cmds_module=None):
     """Expand selected roots/groups into joints and polygon mesh transforms."""
     maya_cmds = _maya_cmds(cmds_module)
