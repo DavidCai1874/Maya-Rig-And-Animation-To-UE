@@ -48,6 +48,10 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         root_layout.addLayout(self._build_info_and_status_layout())
         root_layout.addStretch(1)
 
+    def _set_default_values(self):
+        self.output_edit.setText(maya_scene.default_output_directory())
+        self._use_timeline_range()
+
     def _build_naming_and_output_group(self):
         output_group = QtWidgets.QGroupBox("Naming and Output")
         output_layout = QtWidgets.QGridLayout(output_group)
@@ -68,6 +72,24 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         output_layout.setColumnStretch(1, 1)
         return output_group
 
+    def _browse_output(self):
+        directory = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            "Choose FBX Output Folder",
+            self.output_edit.text() or maya_scene.default_output_directory(),
+        )
+        if directory:
+            self.output_edit.setText(directory)
+
+    def _fill_ue_path(self):
+        root = self.output_edit.text().strip()
+        content = os.path.join(root, "Content")
+        if not root or not os.path.isdir(content):
+            self._show_error("Choose a UE project folder containing Content.")
+            return
+        self.output_edit.setText(os.path.normpath(os.path.join(content, "Temporal")))
+        self._update_previews()
+
     def _build_selection_group(self):
         selection_group = QtWidgets.QGroupBox("Skeleton and Mesh Selection")
         selection_layout = QtWidgets.QVBoxLayout(selection_group)
@@ -87,6 +109,58 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         selection_layout.addWidget(self.optional_container)
         return selection_group
 
+    def _capture_selection(self):
+        try:
+            capture = maya_scene.capture_selection()
+            scene = session_info.scene_path()
+            if (self._capture is None or self._capture.joints != capture.joints
+                    or self._capture.mesh_transforms != capture.mesh_transforms or self._scene != scene):
+                self._exports = []
+            self._scene = scene
+            self._rig_profile = None
+            self._apply_capture(capture, capture.optional_groups)
+            self._set_status("Selection captured.")
+        except Exception as exc:
+            self._show_error(str(exc))
+
+    def _apply_capture(self, capture, enabled):
+        self._capture = capture
+        self._clear_optional_checkboxes()
+        self.no_optional_label.setVisible(not bool(self._capture.optional_groups))
+
+        for label, nodes in self._capture.optional_groups.items():
+            checkbox = QtWidgets.QCheckBox(
+                "{}  ({} joints)".format(label, len(nodes))
+            )
+            checkbox.setChecked(label in enabled)
+            checkbox.stateChanged.connect(self._update_selection_summary)
+            self.optional_layout.addWidget(checkbox)
+            self._group_checkboxes[label] = checkbox
+
+        self._update_selection_summary()
+        self._update_previews()
+
+    def _clear_optional_checkboxes(self):
+        for checkbox in self._group_checkboxes.values():
+            self.optional_layout.removeWidget(checkbox)
+            checkbox.deleteLater()
+        self._group_checkboxes = {}
+
+    def _update_selection_summary(self, *unused):
+        if self._capture is None:
+            self.selection_summary.setText("No selection captured")
+            return
+        selected_joint_count = len(
+            self._capture.joints_for_groups(self._enabled_groups())
+        )
+        self.selection_summary.setText(
+            "{} / {} joints enabled, {} mesh transforms captured".format(
+                selected_joint_count,
+                len(self._capture.joints),
+                len(self._capture.mesh_transforms),
+            )
+        )
+
     def _build_rig_export_group(self):
         rig_group = QtWidgets.QGroupBox("Rig Export (No Animation Bake)")
         rig_layout = QtWidgets.QVBoxLayout(rig_group)
@@ -96,6 +170,29 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         rig_layout.addWidget(self.rig_preview)
         rig_layout.addWidget(self.export_rig_button)
         return rig_group
+
+    def _export_rig(self):
+        try:
+            if self._capture is None or not self._capture.mesh_transforms:
+                raise ValueError("Capture at least one mesh for Rig export.")
+            output_path = self._rig_output_path()
+            joints = self._selected_joints()
+            fbx_export.export_rig(
+                output_path,
+                joints,
+                self._capture.mesh_transforms,
+            )
+            self._exports.append(output_path)
+            self._rig_profile = tuple(joints)
+            self._set_status("Exported rig: {}".format(output_path))
+            self._update_previews()
+        except Exception as exc:
+            self._show_error(str(exc))
+
+    def _rig_output_path(self):
+        directory = self._output_directory()
+        stem = model.rig_stem(self.name_edit.text())
+        return os.path.join(directory, stem + ".fbx")
 
     def _build_animation_export_group(self):
         animation_group = QtWidgets.QGroupBox(
@@ -135,172 +232,6 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         animation_layout.setColumnStretch(3, 1)
         return animation_group
 
-    def _build_info_and_status_layout(self):
-        layout = QtWidgets.QVBoxLayout()
-        info_row = QtWidgets.QHBoxLayout()
-        self.save_button = QtWidgets.QPushButton("Save Info...")
-        self.save_button.clicked.connect(self._save_info)
-        self.load_button = QtWidgets.QPushButton("Load Info...")
-        self.load_button.clicked.connect(self._load_info)
-        info_row.addWidget(self.save_button)
-        info_row.addWidget(self.load_button)
-        layout.addLayout(info_row)
-        self.status_label = QtWidgets.QLabel("Ready")
-        self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
-        return layout
-
-    def _set_default_values(self):
-        self.output_edit.setText(maya_scene.default_output_directory())
-        self._use_timeline_range()
-
-    def _fill_ue_path(self):
-        root = self.output_edit.text().strip()
-        content = os.path.join(root, "Content")
-        if not root or not os.path.isdir(content):
-            self._show_error("Choose a UE project folder containing Content.")
-            return
-        self.output_edit.setText(os.path.normpath(os.path.join(content, "Temporal")))
-        self._update_previews()
-
-    def _browse_output(self):
-        directory = QtWidgets.QFileDialog.getExistingDirectory(
-            self,
-            "Choose FBX Output Folder",
-            self.output_edit.text() or maya_scene.default_output_directory(),
-        )
-        if directory:
-            self.output_edit.setText(directory)
-
-    def _clear_optional_checkboxes(self):
-        for checkbox in self._group_checkboxes.values():
-            self.optional_layout.removeWidget(checkbox)
-            checkbox.deleteLater()
-        self._group_checkboxes = {}
-
-    def _capture_selection(self):
-        try:
-            capture = maya_scene.capture_selection()
-            scene = session_info.scene_path()
-            if (self._capture is None or self._capture.joints != capture.joints
-                    or self._capture.mesh_transforms != capture.mesh_transforms or self._scene != scene):
-                self._exports = []
-            self._scene = scene
-            self._rig_profile = None
-            self._apply_capture(capture, capture.optional_groups)
-            self._set_status("Selection captured.")
-        except Exception as exc:
-            self._show_error(str(exc))
-
-    def _apply_capture(self, capture, enabled):
-        self._capture = capture
-        self._clear_optional_checkboxes()
-        self.no_optional_label.setVisible(not bool(self._capture.optional_groups))
-
-        for label, nodes in self._capture.optional_groups.items():
-            checkbox = QtWidgets.QCheckBox(
-                "{}  ({} joints)".format(label, len(nodes))
-            )
-            checkbox.setChecked(label in enabled)
-            checkbox.stateChanged.connect(self._update_selection_summary)
-            self.optional_layout.addWidget(checkbox)
-            self._group_checkboxes[label] = checkbox
-
-        self._update_selection_summary()
-        self._update_previews()
-
-    def _enabled_groups(self):
-        return [
-            label
-            for label, checkbox in self._group_checkboxes.items()
-            if checkbox.isChecked()
-        ]
-
-    def _selected_joints(self):
-        if self._capture is None:
-            raise ValueError("Capture the current skeleton and mesh selection first.")
-        joints = self._capture.joints_for_groups(self._enabled_groups())
-        if not joints:
-            raise ValueError("No joints are enabled for export.")
-        return joints
-
-    def _update_selection_summary(self, *unused):
-        if self._capture is None:
-            self.selection_summary.setText("No selection captured")
-            return
-        selected_joint_count = len(
-            self._capture.joints_for_groups(self._enabled_groups())
-        )
-        self.selection_summary.setText(
-            "{} / {} joints enabled, {} mesh transforms captured".format(
-                selected_joint_count,
-                len(self._capture.joints),
-                len(self._capture.mesh_transforms),
-            )
-        )
-
-    def _use_timeline_range(self):
-        start, end = maya_scene.timeline_range()
-        self.start_spin.setValue(start)
-        self.end_spin.setValue(end)
-
-    def _output_directory(self):
-        directory = self.output_edit.text().strip()
-        if not directory:
-            raise ValueError("Output Folder is required.")
-        return os.path.normpath(directory)
-
-    def _rig_output_path(self):
-        directory = self._output_directory()
-        stem = model.rig_stem(self.name_edit.text())
-        return os.path.join(directory, stem + ".fbx")
-
-    def _animation_output_path(self):
-        directory = self._output_directory()
-        stem = model.animation_stem(self.name_edit.text(), self.sequence_edit.text())
-        version = self.version_spin.value()
-        return os.path.join(directory, model.versioned_filename(stem, version))
-
-    def _update_previews(self, *unused):
-        try:
-            model.rig_stem(self.name_edit.text())
-            unlocked = self._capture is not None
-        except ValueError:
-            unlocked = False
-        self.sequence_edit.setEnabled(unlocked)
-        self.lock_hint.setVisible(not unlocked)
-        self.export_animation_button.setEnabled(unlocked)
-        self.save_button.setEnabled(unlocked)
-        try:
-            self.rig_preview.setText(os.path.basename(self._rig_output_path()))
-        except ValueError:
-            self.rig_preview.setText("Name_Rig.fbx")
-
-        try:
-            self.animation_preview.setText(
-                os.path.basename(self._animation_output_path())
-            )
-        except ValueError:
-            self.animation_preview.setText("Name_SequenceName_V001.fbx")
-
-    def _export_rig(self):
-        try:
-            if self._capture is None or not self._capture.mesh_transforms:
-                raise ValueError("Capture at least one mesh for Rig export.")
-            output_path = self._rig_output_path()
-            joints = self._selected_joints()
-            fbx_export.export_rig(
-                output_path,
-                joints,
-                self._capture.mesh_transforms,
-            )
-            self._exports.append(output_path)
-            self._rig_profile = tuple(joints)
-            self._set_status("Exported rig: {}".format(output_path))
-            self._update_previews()
-        except Exception as exc:
-            self._show_error(str(exc))
-
     def _export_animation(self):
         try:
             output_path = self._animation_output_path()
@@ -330,6 +261,32 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             self._update_previews()
         except Exception as exc:
             self._show_error(str(exc))
+
+    def _animation_output_path(self):
+        directory = self._output_directory()
+        stem = model.animation_stem(self.name_edit.text(), self.sequence_edit.text())
+        version = self.version_spin.value()
+        return os.path.join(directory, model.versioned_filename(stem, version))
+
+    def _use_timeline_range(self):
+        start, end = maya_scene.timeline_range()
+        self.start_spin.setValue(start)
+        self.end_spin.setValue(end)
+
+    def _build_info_and_status_layout(self):
+        layout = QtWidgets.QVBoxLayout()
+        info_row = QtWidgets.QHBoxLayout()
+        self.save_button = QtWidgets.QPushButton("Save Info...")
+        self.save_button.clicked.connect(self._save_info)
+        self.load_button = QtWidgets.QPushButton("Load Info...")
+        self.load_button.clicked.connect(self._load_info)
+        info_row.addWidget(self.save_button)
+        info_row.addWidget(self.load_button)
+        layout.addLayout(info_row)
+        self.status_label = QtWidgets.QLabel("Ready")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+        return layout
 
     def _save_info(self):
         try:
@@ -389,6 +346,49 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             self._set_status("Loaded rig info: " + path)
         except Exception as exc:
             self._show_error(str(exc))
+
+    def _update_previews(self, *unused):
+        try:
+            model.validate_name_component(self.name_edit.text(), "Name")
+            unlocked = self._capture is not None
+        except ValueError:
+            unlocked = False
+        self.sequence_edit.setEnabled(unlocked)
+        self.lock_hint.setVisible(not unlocked)
+        self.export_animation_button.setEnabled(unlocked)
+        self.save_button.setEnabled(unlocked)
+        try:
+            self.rig_preview.setText(os.path.basename(self._rig_output_path()))
+        except ValueError:
+            self.rig_preview.setText("Name_Rig.fbx")
+
+        try:
+            self.animation_preview.setText(
+                os.path.basename(self._animation_output_path())
+            )
+        except ValueError:
+            self.animation_preview.setText("Name_SequenceName_V001.fbx")
+
+    def _output_directory(self):
+        directory = self.output_edit.text().strip()
+        if not directory:
+            raise ValueError("Output Folder is required.")
+        return os.path.normpath(directory)
+
+    def _selected_joints(self):
+        if self._capture is None:
+            raise ValueError("Capture the current skeleton and mesh selection first.")
+        joints = self._capture.joints_for_groups(self._enabled_groups())
+        if not joints:
+            raise ValueError("No joints are enabled for export.")
+        return joints
+
+    def _enabled_groups(self):
+        return [
+            label
+            for label, checkbox in self._group_checkboxes.items()
+            if checkbox.isChecked()
+        ]
 
     def _set_status(self, message):
         self.status_label.setText(message)
