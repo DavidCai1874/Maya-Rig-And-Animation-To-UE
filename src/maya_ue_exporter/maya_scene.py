@@ -1,7 +1,5 @@
 """Maya scene selection discovery for exportable joints and meshes."""
 
-from __future__ import absolute_import
-
 import os
 
 from .model import group_optional_joints

@@ -1,16 +1,10 @@
 """Dockable PySide user interface for Maya FBX publishing."""
-
-from __future__ import absolute_import
-
 import os
 
 from maya.app.general.mayaMixin import MayaQWidgetDockableMixin
 import maya.cmds as cmds
 
-try:
-    from PySide6 import QtWidgets
-except ImportError:
-    from PySide2 import QtWidgets
+from PySide6 import QtWidgets
 
 from . import fbx_export
 from . import maya_scene
@@ -31,7 +25,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     """Capture a Maya character selection and export rig or animation FBX."""
 
     def __init__(self, parent=None):
-        super(ExporterWindow, self).__init__(parent=parent)
+        super().__init__(parent=parent)
         self.setObjectName(WINDOW_OBJECT_NAME)
         self.setWindowTitle("Maya to UE FBX Exporter")
         self.setMinimumWidth(440)
@@ -48,7 +42,14 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
 
     def _build_ui(self):
         root_layout = QtWidgets.QVBoxLayout(self)
+        root_layout.addWidget(self._build_naming_and_output_group())
+        root_layout.addWidget(self._build_selection_group())
+        root_layout.addWidget(self._build_rig_export_group())
+        root_layout.addWidget(self._build_animation_export_group())
+        root_layout.addLayout(self._build_info_and_status_layout())
+        root_layout.addStretch(1)
 
+    def _build_naming_and_output_group(self):
         output_group = QtWidgets.QGroupBox("Naming and Output")
         output_layout = QtWidgets.QGridLayout(output_group)
         self.name_edit = QtWidgets.QLineEdit()
@@ -62,8 +63,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.fill_ue_button = QtWidgets.QPushButton("Fill UE Path")
         output_layout.addWidget(self.fill_ue_button, 1, 3)
         output_layout.setColumnStretch(1, 1)
-        root_layout.addWidget(output_group)
+        return output_group
 
+    def _build_selection_group(self):
         selection_group = QtWidgets.QGroupBox("Skeleton and Mesh Selection")
         selection_layout = QtWidgets.QVBoxLayout(selection_group)
         self.capture_button = QtWidgets.QPushButton("Use Current Selection")
@@ -79,16 +81,18 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.no_optional_label = QtWidgets.QLabel("No IK/FK naming groups found")
         self.optional_layout.addWidget(self.no_optional_label)
         selection_layout.addWidget(self.optional_container)
-        root_layout.addWidget(selection_group)
+        return selection_group
 
+    def _build_rig_export_group(self):
         rig_group = QtWidgets.QGroupBox("Rig Export (No Animation Bake)")
         rig_layout = QtWidgets.QVBoxLayout(rig_group)
         self.rig_preview = QtWidgets.QLabel("-")
         self.export_rig_button = QtWidgets.QPushButton("Export Rig")
         rig_layout.addWidget(self.rig_preview)
         rig_layout.addWidget(self.export_rig_button)
-        root_layout.addWidget(rig_group)
+        return rig_group
 
+    def _build_animation_export_group(self):
         animation_group = QtWidgets.QGroupBox(
             "Animation Export (Skeleton Only + Bake)"
         )
@@ -120,18 +124,20 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         animation_layout.addWidget(self.export_animation_button, 4, 0, 1, 4)
         animation_layout.setColumnStretch(1, 1)
         animation_layout.setColumnStretch(3, 1)
-        root_layout.addWidget(animation_group)
+        return animation_group
 
+    def _build_info_and_status_layout(self):
+        layout = QtWidgets.QVBoxLayout()
         info_row = QtWidgets.QHBoxLayout()
         self.save_button = QtWidgets.QPushButton("Save Info...")
         self.load_button = QtWidgets.QPushButton("Load Info...")
         info_row.addWidget(self.save_button)
         info_row.addWidget(self.load_button)
-        root_layout.addLayout(info_row)
+        layout.addLayout(info_row)
         self.status_label = QtWidgets.QLabel("Ready")
         self.status_label.setWordWrap(True)
-        root_layout.addWidget(self.status_label)
-        root_layout.addStretch(1)
+        layout.addWidget(self.status_label)
+        return layout
 
     def _connect_signals(self):
         self.save_button.clicked.connect(self._save_info)

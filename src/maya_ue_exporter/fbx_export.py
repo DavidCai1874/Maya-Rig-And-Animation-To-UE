@@ -1,7 +1,5 @@
 """Explicit FBX export profiles for rigs and baked skeleton animation."""
 
-from __future__ import absolute_import
-
 import os
 import re
 from contextlib import contextmanager

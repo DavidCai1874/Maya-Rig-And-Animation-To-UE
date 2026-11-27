@@ -18,9 +18,7 @@ A dockable Maya tool for exporting Unreal Engine-ready rig and animation FBX fil
 ## Compatibility
 
 - No third-party Python dependencies.
-- Supports both PySide2 and PySide6 imports.
-- Tested with Maya 2026.
-- Designed for Maya 2022–2026.
+- Targets Maya 2026 with its bundled PySide6.
 
 ## Installation and Launch
 
@@ -80,7 +78,7 @@ src/maya_ue_exporter/
   model.py       # Naming, IK/FK grouping, and animation filename formatting
   maya_scene.py  # Maya selection and timeline access
   fbx_export.py  # Rig and animation FBX export profiles
-  ui.py          # Dockable PySide2/PySide6 window
+  ui.py          # Dockable PySide6 window
   session_info.py # Manual JSON snapshots and same-scene node resolution
 ```
 
