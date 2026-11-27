@@ -36,7 +36,6 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self._rig_profile = None
         self._group_checkboxes = {}
         self._build_ui()
-        self._connect_signals()
         self._set_default_values()
         self._update_previews()
 
@@ -53,14 +52,18 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         output_group = QtWidgets.QGroupBox("Naming and Output")
         output_layout = QtWidgets.QGridLayout(output_group)
         self.name_edit = QtWidgets.QLineEdit()
+        self.name_edit.textChanged.connect(self._update_previews)
         self.output_edit = QtWidgets.QLineEdit()
+        self.output_edit.textChanged.connect(self._update_previews)
         self.browse_button = QtWidgets.QPushButton("Browse...")
+        self.browse_button.clicked.connect(self._browse_output)
         output_layout.addWidget(QtWidgets.QLabel("Name"), 0, 0)
         output_layout.addWidget(self.name_edit, 0, 1, 1, 2)
         output_layout.addWidget(QtWidgets.QLabel("Output Folder"), 1, 0)
         output_layout.addWidget(self.output_edit, 1, 1)
         output_layout.addWidget(self.browse_button, 1, 2)
         self.fill_ue_button = QtWidgets.QPushButton("Fill UE Path")
+        self.fill_ue_button.clicked.connect(self._fill_ue_path)
         output_layout.addWidget(self.fill_ue_button, 1, 3)
         output_layout.setColumnStretch(1, 1)
         return output_group
@@ -69,6 +72,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         selection_group = QtWidgets.QGroupBox("Skeleton and Mesh Selection")
         selection_layout = QtWidgets.QVBoxLayout(selection_group)
         self.capture_button = QtWidgets.QPushButton("Use Current Selection")
+        self.capture_button.clicked.connect(self._capture_selection)
         self.selection_summary = QtWidgets.QLabel("No selection captured")
         self.selection_summary.setWordWrap(True)
         selection_layout.addWidget(self.capture_button)
@@ -88,6 +92,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         rig_layout = QtWidgets.QVBoxLayout(rig_group)
         self.rig_preview = QtWidgets.QLabel("-")
         self.export_rig_button = QtWidgets.QPushButton("Export Rig")
+        self.export_rig_button.clicked.connect(self._export_rig)
         rig_layout.addWidget(self.rig_preview)
         rig_layout.addWidget(self.export_rig_button)
         return rig_group
@@ -98,15 +103,19 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         )
         animation_layout = QtWidgets.QGridLayout(animation_group)
         self.sequence_edit = QtWidgets.QLineEdit()
+        self.sequence_edit.textChanged.connect(self._update_previews)
         self.version_spin = AnimationVersionSpinBox()
         self.version_spin.setRange(1, 2147483647)
+        self.version_spin.valueChanged.connect(self._update_previews)
         self.start_spin = QtWidgets.QSpinBox()
         self.end_spin = QtWidgets.QSpinBox()
         for spinbox in (self.start_spin, self.end_spin):
             spinbox.setRange(-1000000, 1000000)
         self.timeline_button = QtWidgets.QPushButton("Use Timeline Range")
+        self.timeline_button.clicked.connect(self._use_timeline_range)
         self.animation_preview = QtWidgets.QLabel("-")
         self.export_animation_button = QtWidgets.QPushButton("Export Animation")
+        self.export_animation_button.clicked.connect(self._export_animation)
         animation_layout.addWidget(QtWidgets.QLabel("Sequence Name"), 0, 0)
         name_row = QtWidgets.QHBoxLayout()
         name_row.addWidget(self.sequence_edit)
@@ -130,7 +139,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout()
         info_row = QtWidgets.QHBoxLayout()
         self.save_button = QtWidgets.QPushButton("Save Info...")
+        self.save_button.clicked.connect(self._save_info)
         self.load_button = QtWidgets.QPushButton("Load Info...")
+        self.load_button.clicked.connect(self._load_info)
         info_row.addWidget(self.save_button)
         info_row.addWidget(self.load_button)
         layout.addLayout(info_row)
@@ -138,20 +149,6 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
         return layout
-
-    def _connect_signals(self):
-        self.save_button.clicked.connect(self._save_info)
-        self.load_button.clicked.connect(self._load_info)
-        self.browse_button.clicked.connect(self._browse_output)
-        self.fill_ue_button.clicked.connect(self._fill_ue_path)
-        self.capture_button.clicked.connect(self._capture_selection)
-        self.timeline_button.clicked.connect(self._use_timeline_range)
-        self.export_rig_button.clicked.connect(self._export_rig)
-        self.export_animation_button.clicked.connect(self._export_animation)
-        self.name_edit.textChanged.connect(self._update_previews)
-        self.version_spin.valueChanged.connect(self._update_previews)
-        self.sequence_edit.textChanged.connect(self._update_previews)
-        self.output_edit.textChanged.connect(self._update_previews)
 
     def _set_default_values(self):
         self.output_edit.setText(maya_scene.default_output_directory())
