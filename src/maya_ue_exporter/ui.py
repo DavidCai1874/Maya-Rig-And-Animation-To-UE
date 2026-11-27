@@ -52,6 +52,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.output_edit.setText(maya_scene.default_output_directory())
         self._use_timeline_range()
 
+    # --------------------------------------------------------
+    # build module start - Naming and Output
+    # --------------------------------------------------------
     def _build_naming_and_output_group(self):
         output_group = QtWidgets.QGroupBox("Naming and Output")
         output_layout = QtWidgets.QGridLayout(output_group)
@@ -72,6 +75,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         output_layout.setColumnStretch(1, 1)
         return output_group
 
+    # build ui end
+
+    # support functions
     def _browse_output(self):
         directory = QtWidgets.QFileDialog.getExistingDirectory(
             self,
@@ -90,6 +96,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.output_edit.setText(os.path.normpath(os.path.join(content, "Temporal")))
         self._update_previews()
 
+    # build module end
+
+
+    # --------------------------------------------------------
+    # build module start - Skeleton and Mesh Selection
+    # --------------------------------------------------------
     def _build_selection_group(self):
         selection_group = QtWidgets.QGroupBox("Skeleton and Mesh Selection")
         selection_layout = QtWidgets.QVBoxLayout(selection_group)
@@ -109,6 +121,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         selection_layout.addWidget(self.optional_container)
         return selection_group
 
+    # build ui end
+
+    # support functions
     def _capture_selection(self):
         try:
             capture = maya_scene.capture_selection()
@@ -161,6 +176,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             )
         )
 
+    # build module end
+
+
+    # --------------------------------------------------------
+    # build module start - Rig Export
+    # --------------------------------------------------------
     def _build_rig_export_group(self):
         rig_group = QtWidgets.QGroupBox("Rig Export (No Animation Bake)")
         rig_layout = QtWidgets.QVBoxLayout(rig_group)
@@ -171,6 +192,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         rig_layout.addWidget(self.export_rig_button)
         return rig_group
 
+    # build ui end
+
+    # support functions
     def _export_rig(self):
         try:
             if self._capture is None or not self._capture.mesh_transforms:
@@ -194,6 +218,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         stem = model.rig_stem(self.name_edit.text())
         return os.path.join(directory, stem + ".fbx")
 
+    # build module end
+
+
+    # --------------------------------------------------------
+    # build module start - Animation Export
+    # --------------------------------------------------------
     def _build_animation_export_group(self):
         animation_group = QtWidgets.QGroupBox(
             "Animation Export (Skeleton Only + Bake)"
@@ -232,6 +262,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         animation_layout.setColumnStretch(3, 1)
         return animation_group
 
+    # build ui end
+
+    # support functions
     def _export_animation(self):
         try:
             output_path = self._animation_output_path()
@@ -273,6 +306,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         self.start_spin.setValue(start)
         self.end_spin.setValue(end)
 
+    # build module end
+
+
+    # --------------------------------------------------------
+    # build module start - Info and Status
+    # --------------------------------------------------------
     def _build_info_and_status_layout(self):
         layout = QtWidgets.QVBoxLayout()
         info_row = QtWidgets.QHBoxLayout()
@@ -288,6 +327,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         layout.addWidget(self.status_label)
         return layout
 
+    # build ui end
+
+    # support functions
     def _save_info(self):
         try:
             scene = session_info.scene_path()
@@ -347,6 +389,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         except Exception as exc:
             self._show_error(str(exc))
 
+    # build module end
+
+
+    # --------------------------------------------------------
+    # Shared window functions
+    # --------------------------------------------------------
     def _update_previews(self, *unused):
         try:
             model.validate_name_component(self.name_edit.text(), "Name")
