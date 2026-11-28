@@ -16,11 +16,6 @@ WINDOW_OBJECT_NAME = "MayaUEFbxExporter"
 _WINDOW = None
 
 
-class AnimationVersionSpinBox(QtWidgets.QSpinBox):
-    def textFromValue(self, value):
-        return "{:03d}".format(value)
-
-
 class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     """Capture a Maya character selection and export rig or animation FBX."""
 
@@ -47,10 +42,6 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         root_layout.addWidget(self._build_animation_export_group())
         root_layout.addLayout(self._build_info_and_status_layout())
         root_layout.addStretch(1)
-
-    def _set_default_values(self):
-        self.output_edit.setText(maya_scene.default_output_directory())
-        self._use_timeline_range()
 
     # --------------------------------------------------------
     # build module start - Naming and Output
@@ -225,6 +216,10 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # build module start - Animation Export
     # --------------------------------------------------------
     def _build_animation_export_group(self):
+        class AnimationVersionSpinBox(QtWidgets.QSpinBox):
+            def textFromValue(self, value):
+                return f"{value:03d}"
+
         animation_group = QtWidgets.QGroupBox(
             "Animation Export (Skeleton Only + Bake)"
         )
@@ -395,6 +390,10 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # --------------------------------------------------------
     # Shared window functions
     # --------------------------------------------------------
+    def _set_default_values(self):
+        self.output_edit.setText(maya_scene.default_output_directory())
+        self._use_timeline_range()
+
     def _update_previews(self, *unused):
         try:
             model.validate_name_component(self.name_edit.text(), "Name")
