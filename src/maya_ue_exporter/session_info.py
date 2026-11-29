@@ -10,6 +10,16 @@ from .selection import CapturedSelection, group_optional_joints
 from .auxiliary_functions import mesh_transforms_below, scene_path, validate_name_component
 
 
+def default_save_path(captured_scene, name):
+    scene = scene_path()
+    if not scene:
+        raise ValueError("Save the Maya scene before saving rig info.")
+    if captured_scene and captured_scene != scene:
+        raise ValueError("Capture the rig in the current scene first.")
+    name = validate_name_component(name, "Name")
+    return os.path.join(os.path.dirname(scene), name + ".rig-info.json")
+
+
 def selected_paths_for_info():
     paths = []
     for node in cmds.ls(selection=True, objectsOnly=True, long=True) or []:
@@ -19,51 +29,6 @@ def selected_paths_for_info():
             paths.append(node)
         paths.extend(mesh_transforms_below(node))
     return list(dict.fromkeys(paths))
-
-
-def reference_id(node):
-    if cmds.referenceQuery(node, isNodeReferenced=True):
-        ref = cmds.referenceQuery(node, referenceNode=True)
-        return cmds.ls(ref, uuid=True)[0]
-    return None
-
-
-def describe(node):
-    if not cmds.objExists(node):
-        raise ValueError("Missing captured node: " + node)
-    return dict(path=node, uuid=cmds.ls(node, uuid=True)[0], reference=reference_id(node))
-
-
-def resolve(record, mesh):
-    path = record["path"]
-    uid = record["uuid"]
-    if not isinstance(path, str) or not path.startswith("|") or not re.fullmatch(
-        r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", uid
-    ):
-        raise ValueError("Invalid saved node identity.")
-    matches = cmds.ls(uid, long=True, allPaths=True) or []
-    if cmds.objExists(path) and cmds.ls(path, uuid=True) == [uid]:
-        matches.append(path)
-    candidates = {node for node in matches if reference_id(node) == record["reference"]}
-    if path in candidates:
-        node = path
-    elif len(candidates) == 1:
-        node = candidates.pop()
-    else:
-        return None
-    if mesh:
-        return node if cmds.listRelatives(node, shapes=True, noIntermediate=True, type="mesh") else None
-    return node if cmds.nodeType(node) == "joint" else None
-
-
-def default_save_path(captured_scene, name):
-    scene = scene_path()
-    if not scene:
-        raise ValueError("Save the Maya scene before saving rig info.")
-    if captured_scene and captured_scene != scene:
-        raise ValueError("Capture the rig in the current scene first.")
-    name = validate_name_component(name, "Name")
-    return os.path.join(os.path.dirname(scene), name + ".rig-info.json")
 
 
 def save(path, capture, profile, selected_paths, **settings):
@@ -83,6 +48,12 @@ def save(path, capture, profile, selected_paths, **settings):
     finally:
         if os.path.exists(temp.name):
             os.remove(temp.name)
+
+
+def describe(node):
+    if not cmds.objExists(node):
+        raise ValueError("Missing captured node: " + node)
+    return dict(path=node, uuid=cmds.ls(node, uuid=True)[0], reference=reference_id(node))
 
 
 def load(path):
@@ -136,3 +107,32 @@ def load(path):
     else:
         cmds.select(clear=True)
     return data, capture, profile
+
+
+def resolve(record, mesh):
+    path = record["path"]
+    uid = record["uuid"]
+    if not isinstance(path, str) or not path.startswith("|") or not re.fullmatch(
+        r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", uid
+    ):
+        raise ValueError("Invalid saved node identity.")
+    matches = cmds.ls(uid, long=True, allPaths=True) or []
+    if cmds.objExists(path) and cmds.ls(path, uuid=True) == [uid]:
+        matches.append(path)
+    candidates = {node for node in matches if reference_id(node) == record["reference"]}
+    if path in candidates:
+        node = path
+    elif len(candidates) == 1:
+        node = candidates.pop()
+    else:
+        return None
+    if mesh:
+        return node if cmds.listRelatives(node, shapes=True, noIntermediate=True, type="mesh") else None
+    return node if cmds.nodeType(node) == "joint" else None
+
+
+def reference_id(node):
+    if cmds.referenceQuery(node, isNodeReferenced=True):
+        ref = cmds.referenceQuery(node, referenceNode=True)
+        return cmds.ls(ref, uuid=True)[0]
+    return None

@@ -10,6 +10,13 @@ from .auxiliary_functions import (
 )
 
 
+def timeline_range():
+    """Return Maya's current playback range as whole frames."""
+    start = int(round(cmds.playbackOptions(query=True, minTime=True)))
+    end = int(round(cmds.playbackOptions(query=True, maxTime=True)))
+    return start, end
+
+
 def output_path(folder, name, sequence, version):
     directory = output_directory(folder)
     name = validate_name_component(name, "Name")
@@ -25,11 +32,24 @@ def check_profile(joints, rig_profile):
         )
 
 
-def timeline_range():
-    """Return Maya's current playback range as whole frames."""
-    start = int(round(cmds.playbackOptions(query=True, minTime=True)))
-    end = int(round(cmds.playbackOptions(query=True, maxTime=True)))
-    return start, end
+def export_animation(output_path, joints, start_frame, end_frame):
+    """Export only skeleton animation and bake the requested frame range."""
+    if start_frame > end_frame:
+        raise ValueError("Animation start frame must not exceed end frame.")
+
+    with export_settings():
+        set_animation_enabled(True)
+        set_option("FBXExportAnimationOnly", False)
+        set_option("FBXExportBakeComplexAnimation", True)
+        set_option("FBXExportBakeComplexStart", int(start_frame))
+        set_option("FBXExportBakeComplexEnd", int(end_frame))
+        set_option("FBXExportBakeComplexStep", 1)
+        set_option("FBXExportBakeResampleAnimation", True)
+        set_option("FBXExportSkins", False)
+        set_option("FBXExportShapes", False)
+        set_option("FBXExportInputConnections", False)
+        with _animation_take(start_frame, end_frame):
+            export_selected(output_path, list(joints))
 
 
 @contextmanager
@@ -59,23 +79,3 @@ def _animation_take(start_frame, end_frame):
                 name, start, end
             ))
         set_option("FBXExportDeleteOriginalTakeOnSplitAnimation", saved_delete)
-
-
-def export_animation(output_path, joints, start_frame, end_frame):
-    """Export only skeleton animation and bake the requested frame range."""
-    if start_frame > end_frame:
-        raise ValueError("Animation start frame must not exceed end frame.")
-
-    with export_settings():
-        set_animation_enabled(True)
-        set_option("FBXExportAnimationOnly", False)
-        set_option("FBXExportBakeComplexAnimation", True)
-        set_option("FBXExportBakeComplexStart", int(start_frame))
-        set_option("FBXExportBakeComplexEnd", int(end_frame))
-        set_option("FBXExportBakeComplexStep", 1)
-        set_option("FBXExportBakeResampleAnimation", True)
-        set_option("FBXExportSkins", False)
-        set_option("FBXExportShapes", False)
-        set_option("FBXExportInputConnections", False)
-        with _animation_take(start_frame, end_frame):
-            export_selected(output_path, list(joints))

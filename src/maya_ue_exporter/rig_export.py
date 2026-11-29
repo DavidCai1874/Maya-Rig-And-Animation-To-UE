@@ -14,22 +14,6 @@ def output_path(folder, name):
     return os.path.join(directory, f"{name}_Rig.fbx")
 
 
-def _mesh_export_nodes(mesh_transforms):
-    nodes = list(mesh_transforms)
-    for transform in mesh_transforms:
-        nodes.extend(
-            cmds.listRelatives(
-                transform,
-                shapes=True,
-                noIntermediate=True,
-                fullPath=True,
-                type="mesh",
-            )
-            or []
-        )
-    return nodes
-
-
 def export_rig(output_path, joints, mesh_transforms):
     """Export selected mesh and skeleton without baking animation."""
     if not mesh_transforms:
@@ -46,3 +30,19 @@ def export_rig(output_path, joints, mesh_transforms):
         set_option("FBXExportSmoothingGroups", True)
         set_option("FBXExportInputConnections", False)
         export_selected(output_path, nodes)
+
+
+def _mesh_export_nodes(mesh_transforms):
+    nodes = list(mesh_transforms)
+    for transform in mesh_transforms:
+        nodes.extend(
+            cmds.listRelatives(
+                transform,
+                shapes=True,
+                noIntermediate=True,
+                fullPath=True,
+                type="mesh",
+            )
+            or []
+        )
+    return nodes

@@ -64,20 +64,17 @@ _PRESERVED_SETTINGS = (
 _ANIMATION_PROPERTY = "Export|IncludeGrp|Animation"
 
 
-def _mel_value(value):
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    return str(value)
+@contextmanager
+def export_settings():
+    _ensure_fbx_plugin()
+    with _preserve_export_state():
+        _prepare_common_options()
+        yield
 
 
-def set_option(command, value):
-    mel.eval("{} -v {};".format(command, _mel_value(value)))
-
-
-def set_animation_enabled(value):
-    mel.eval(
-        "FBXProperty {} -v {};".format(_ANIMATION_PROPERTY, _mel_value(value))
-    )
+def _ensure_fbx_plugin():
+    if not cmds.pluginInfo("fbxmaya", query=True, loaded=True):
+        cmds.loadPlugin("fbxmaya")
 
 
 @contextmanager
@@ -112,11 +109,6 @@ def _preserve_export_state():
             cmds.select(original_selection, replace=True, noExpand=True)
 
 
-def _ensure_fbx_plugin():
-    if not cmds.pluginInfo("fbxmaya", query=True, loaded=True):
-        cmds.loadPlugin("fbxmaya")
-
-
 def _prepare_common_options():
     set_option("FBXExportConstraints", False)
     set_option("FBXExportCameras", False)
@@ -125,9 +117,20 @@ def _prepare_common_options():
     set_option("FBXExportIncludeChildren", False)
 
 
-def _temporary_fbx_path(output_path):
-    stem, extension = os.path.splitext(output_path)
-    return "{}.tmp{}".format(stem, extension or ".fbx")
+def set_animation_enabled(value):
+    mel.eval(
+        "FBXProperty {} -v {};".format(_ANIMATION_PROPERTY, _mel_value(value))
+    )
+
+
+def set_option(command, value):
+    mel.eval("{} -v {};".format(command, _mel_value(value)))
+
+
+def _mel_value(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
 
 
 def export_selected(output_path, nodes):
@@ -154,9 +157,6 @@ def export_selected(output_path, nodes):
             os.remove(temporary_path)
 
 
-@contextmanager
-def export_settings():
-    _ensure_fbx_plugin()
-    with _preserve_export_state():
-        _prepare_common_options()
-        yield
+def _temporary_fbx_path(output_path):
+    stem, extension = os.path.splitext(output_path)
+    return "{}.tmp{}".format(stem, extension or ".fbx")
