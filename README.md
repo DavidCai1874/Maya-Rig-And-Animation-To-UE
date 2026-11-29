@@ -74,12 +74,14 @@ An existing animation FBX requires confirmation before replacement.
 
 ```text
 src/maya_ue_exporter/
-  __init__.py    # Public show() entry point
-  model.py       # Naming, IK/FK grouping, and animation filename formatting
-  maya_scene.py  # Maya selection and timeline access
-  fbx_export.py  # Rig and animation FBX export profiles
-  ui.py          # Dockable PySide6 window
-  session_info.py # Manual JSON snapshots and same-scene node resolution
+  __init__.py             # Shelf entry point: show()
+  ui.py                   # Window sections, signals, dialogs and display state
+  naming_and_output.py    # Default output folder and UE staging directory
+  selection.py            # Rig capture and optional IK/FK groups
+  rig_export.py           # Rig filename and mesh/skeleton FBX export
+  animation_export.py     # Clip filename, timeline and baked FBX export
+  session_info.py         # Save and restore settings, rig and viewport selection
+  auxiliary_functions.py  # Shared path validation, scene queries and FBX operations
 ```
 
 ## Import into Unreal Engine 5.8

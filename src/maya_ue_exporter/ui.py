@@ -6,10 +6,8 @@ import maya.cmds as cmds
 
 from PySide6 import QtWidgets
 
-from . import fbx_export
-from . import maya_scene
-from . import model
-from . import session_info
+from . import naming_and_output, selection, rig_export, animation_export, session_info
+from .auxiliary_functions import scene_path, validate_name_component
 
 
 WINDOW_OBJECT_NAME = "MayaUEFbxExporter"
@@ -73,19 +71,16 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
         directory = QtWidgets.QFileDialog.getExistingDirectory(
             self,
             "Choose FBX Output Folder",
-            self.output_edit.text() or maya_scene.default_output_directory(),
+            self.output_edit.text() or naming_and_output.default_output_directory(),
         )
         if directory:
             self.output_edit.setText(directory)
 
     def _fill_ue_path(self):
-        root = self.output_edit.text().strip()
-        content = os.path.join(root, "Content")
-        if not root or not os.path.isdir(content):
-            self._show_error("Choose a UE project folder containing Content.")
-            return
-        self.output_edit.setText(os.path.normpath(os.path.join(content, "Temporal")))
-        self._update_previews()
+        try:
+            self.output_edit.setText(naming_and_output.ue_staging_directory(self.output_edit.text()))
+        except ValueError as exc:
+            self._show_error(str(exc))
 
     # build module end
 
@@ -117,8 +112,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # support functions
     def _capture_selection(self):
         try:
-            capture = maya_scene.capture_selection()
-            scene = session_info.scene_path()
+            capture = selection.capture_selection()
+            scene = scene_path()
             if (self._capture is None or self._capture.joints != capture.joints
                     or self._capture.mesh_transforms != capture.mesh_transforms or self._scene != scene):
                 self._exports = []
@@ -188,11 +183,9 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # support functions
     def _export_rig(self):
         try:
-            if self._capture is None or not self._capture.mesh_transforms:
-                raise ValueError("Capture at least one mesh for Rig export.")
             output_path = self._rig_output_path()
-            joints = self._selected_joints()
-            fbx_export.export_rig(
+            joints = selection.selected_joints(self._capture, self._enabled_groups())
+            rig_export.export_rig(
                 output_path,
                 joints,
                 self._capture.mesh_transforms,
@@ -205,9 +198,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             self._show_error(str(exc))
 
     def _rig_output_path(self):
-        directory = self._output_directory()
-        stem = model.rig_stem(self.name_edit.text())
-        return os.path.join(directory, stem + ".fbx")
+        return rig_export.output_path(self.output_edit.text(), self.name_edit.text())
 
     # build module end
 
@@ -263,12 +254,8 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     def _export_animation(self):
         try:
             output_path = self._animation_output_path()
-            joints = self._selected_joints()
-            if self._rig_profile is not None and tuple(joints) != self._rig_profile:
-                raise ValueError(
-                    "IK/FK selection differs from the last Rig export. "
-                    "Restore the same options or capture the selection again."
-                )
+            joints = selection.selected_joints(self._capture, self._enabled_groups())
+            animation_export.check_profile(joints, self._rig_profile)
             if os.path.exists(output_path):
                 choice = QtWidgets.QMessageBox.question(
                     self, "Replace animation FBX?", output_path,
@@ -277,7 +264,7 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
                 )
                 if choice != QtWidgets.QMessageBox.Yes:
                     return
-            fbx_export.export_animation(
+            animation_export.export_animation(
                 output_path,
                 joints,
                 self.start_spin.value(),
@@ -291,13 +278,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             self._show_error(str(exc))
 
     def _animation_output_path(self):
-        directory = self._output_directory()
-        stem = model.animation_stem(self.name_edit.text(), self.sequence_edit.text())
-        version = self.version_spin.value()
-        return os.path.join(directory, model.versioned_filename(stem, version))
+        return animation_export.output_path(
+            self.output_edit.text(), self.name_edit.text(), self.sequence_edit.text(), self.version_spin.value()
+        )
 
     def _use_timeline_range(self):
-        start, end = maya_scene.timeline_range()
+        start, end = animation_export.timeline_range()
         self.start_spin.setValue(start)
         self.end_spin.setValue(end)
 
@@ -327,30 +313,19 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # support functions
     def _save_info(self):
         try:
-            scene = session_info.scene_path()
-            if not scene:
-                raise ValueError("Save the Maya scene before saving rig info.")
-            if self._scene and scene != self._scene:
-                raise ValueError("Capture the rig in the current scene first.")
-            capture = self._capture
-            selected_paths = maya_scene.selected_paths_for_info()
-            name = model.validate_name_component(self.name_edit.text(), "Name")
-            default = os.path.join(os.path.dirname(scene), name + ".rig-info.json")
+            name = validate_name_component(self.name_edit.text(), "Name")
+            default = session_info.default_save_path(self._scene, name)
+            selected_paths = session_info.selected_paths_for_info()
             path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save Rig Info", default, "JSON (*.json)")
             if not path:
                 return
-            data = dict(format=1, scene=scene, name=name, sequence=self.sequence_edit.text(),
-                        output=self.output_edit.text(), version=self.version_spin.value(),
-                        start=self.start_spin.value(), end=self.end_spin.value(),
-                        joints=[session_info.describe(n) for n in capture.joints],
-                        meshes=[session_info.describe(n) for n in capture.mesh_transforms],
-                        groups=self._enabled_groups(), exports=self._exports, profile=None,
-                        selected_paths=selected_paths)
-            if self._rig_profile is not None:
-                indices = {node: i for i, node in enumerate(capture.joints)}
-                data["profile"] = [indices[node] for node in self._rig_profile]
-            session_info.save(path, data)
-            self._scene = scene
+            session_info.save(
+                path, self._capture, self._rig_profile, selected_paths,
+                name=name, sequence=self.sequence_edit.text(), output=self.output_edit.text(),
+                version=self.version_spin.value(), start=self.start_spin.value(), end=self.end_spin.value(),
+                groups=self._enabled_groups(), exports=self._exports,
+            )
+            self._scene = scene_path()
             self._set_status("Saved rig info: " + path)
         except Exception as exc:
             self._show_error(str(exc))
@@ -358,18 +333,10 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     def _load_info(self):
         try:
             path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self, "Load Rig Info", maya_scene.default_output_directory(), "JSON (*.json)")
+                self, "Load Rig Info", naming_and_output.default_output_directory(), "JSON (*.json)")
             if not path:
                 return
             data, capture, profile = session_info.load(path)
-            if "selected_paths" in data:
-                selected = data["selected_paths"]
-            else:
-                selected = capture.joints_for_groups(data["groups"]) + capture.mesh_transforms
-            if selected:
-                cmds.select(selected, replace=True, noExpand=True)
-            else:
-                cmds.select(clear=True)
             self.name_edit.setText(data["name"])
             self.sequence_edit.setText(data["sequence"])
             self.output_edit.setText(data["output"])
@@ -391,12 +358,12 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
     # Shared window functions
     # --------------------------------------------------------
     def _set_default_values(self):
-        self.output_edit.setText(maya_scene.default_output_directory())
+        self.output_edit.setText(naming_and_output.default_output_directory())
         self._use_timeline_range()
 
     def _update_previews(self, *unused):
         try:
-            model.validate_name_component(self.name_edit.text(), "Name")
+            validate_name_component(self.name_edit.text(), "Name")
             unlocked = self._capture is not None
         except ValueError:
             unlocked = False
@@ -415,20 +382,6 @@ class ExporterWindow(MayaQWidgetDockableMixin, QtWidgets.QDialog):
             )
         except ValueError:
             self.animation_preview.setText("Name_SequenceName_V001.fbx")
-
-    def _output_directory(self):
-        directory = self.output_edit.text().strip()
-        if not directory:
-            raise ValueError("Output Folder is required.")
-        return os.path.normpath(directory)
-
-    def _selected_joints(self):
-        if self._capture is None:
-            raise ValueError("Capture the current skeleton and mesh selection first.")
-        joints = self._capture.joints_for_groups(self._enabled_groups())
-        if not joints:
-            raise ValueError("No joints are enabled for export.")
-        return joints
 
     def _enabled_groups(self):
         return [
