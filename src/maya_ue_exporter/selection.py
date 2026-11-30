@@ -118,20 +118,7 @@ class CapturedSelection:
         for label, nodes in self.optional_groups.items():
             if label in enabled:
                 result.extend(nodes)
-        return _sort_dag_paths(_include_joint_ancestors(result, self.joints))
-
-
-def _include_joint_ancestors(selected_joints, all_joints):
-    """Keep every selected joint's joint ancestors so hierarchy stays valid."""
-    all_joint_set = set(all_joints)
-    result = set(selected_joints)
-    for joint in list(selected_joints):
-        parent_path = joint.rsplit("|", 1)[0]
-        while parent_path:
-            if parent_path in all_joint_set:
-                result.add(parent_path)
-            parent_path = parent_path.rsplit("|", 1)[0]
-    return list(result)
+        return _sort_dag_paths(result)
 
 
 def _sort_dag_paths(items):
