@@ -4,7 +4,7 @@ import re
 from maya import cmds
 
 
-_OPTIONAL_TOKEN_RE = re.compile(r"(?:^|[_\-\s])(IK|FK)(?=$|[_\-\s])", re.IGNORECASE)
+_OPTIONAL_TOKEN_RE = re.compile(r"(?:^|[_\-\s])(IK|FK)(?=$|[_\-\s])")
 
 
 def capture_selection():
@@ -59,7 +59,6 @@ def group_optional_joints(joint_names):
     """Split joints into required joints and ordered IK/FK groups."""
     required = []
     groups = {}
-    canonical_labels = {}
 
     for joint_name in joint_names:
         label = optional_chain_label(joint_name)
@@ -67,13 +66,9 @@ def group_optional_joints(joint_names):
             required.append(joint_name)
             continue
 
-        key = label.lower()
-        display_label = canonical_labels.get(key)
-        if display_label is None:
-            display_label = label
-            canonical_labels[key] = display_label
-            groups[display_label] = []
-        groups[display_label].append(joint_name)
+        if label not in groups:
+            groups[label] = []
+        groups[label].append(joint_name)
 
     return required, groups
 

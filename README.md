@@ -5,7 +5,7 @@ A dockable Maya tool for exporting Unreal Engine-ready rig and animation FBX fil
 ## Features
 
 - Captures joint hierarchies and polygon meshes from the current Maya selection.
-- Detects optional joint chains containing standalone `IK` or `FK` name tokens.
+- Detects standalone uppercase `IK` and `FK` tokens and groups joints by their exact chain label.
 - Groups numbered joints such as `L_Arm_IK_01` through `L_Arm_IK_04` into one `L_Arm_IK` checkbox.
 - Exports a rig FBX containing the enabled joints and meshes, with animation disabled.
 - Exports an animation FBX containing joints only, with the selected frame range baked at one sample per frame.
