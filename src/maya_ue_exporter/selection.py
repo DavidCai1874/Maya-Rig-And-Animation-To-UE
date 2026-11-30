@@ -2,7 +2,6 @@
 
 import re
 from maya import cmds
-from .auxiliary_functions import mesh_transforms_below
 
 
 _OPTIONAL_TOKEN_RE = re.compile(r"(?:^|[_\-\s])(IK|FK)(?=$|[_\-\s])", re.IGNORECASE)
@@ -32,7 +31,15 @@ def capture_selection():
                 or []
             )
 
-        mesh_transforms.extend(mesh_transforms_below(node))
+        if node_type == "mesh":
+            mesh_transforms.append(node.rsplit("|", 1)[0])
+        else:
+            shapes = cmds.ls(
+                node, dag=True, type="mesh", noIntermediate=True, long=True, allPaths=True
+            ) or []
+            for shape in shapes:
+                if shape.startswith(node + "|"):
+                    mesh_transforms.append(shape.rsplit("|", 1)[0])
 
     joints = _sort_dag_paths(set(joints))
     mesh_transforms = _sort_dag_paths(set(mesh_transforms))
