@@ -84,13 +84,7 @@ src/maya_ue_exporter/
   auxiliary_functions.py  # Shared path validation, scene queries and FBX operations
 ```
 
-## Import into Unreal Engine 5.8
+## Unreal Engine 5.8 editor menu
 
-1. Copy `unreal/TemporalImporter` into the project's `Plugins` directory. Build the project Editor target and enable **Maya Temporal Importer**.
-2. In Maya, browse to the folder containing your `.uproject` and click **Fill UE Path**. Export creates `Content/Temporal` as needed. You can also enter an ordinary output directory directly.
-3. In Unreal Editor, choose **Tools → Import from Temporal**. The command reads FBX files directly inside that folder and processes rigs before animations. If automatic source-file monitoring prompts to import the staged FBXs, dismiss that prompt.
-4. The importer checks the whole batch for existing rigs before importing anything. A conflict dialog lists the existing assets. To replace a rig, manually remove the old rig, import again, and retarget existing animations as needed.
-5. Rigs are stored directly under `/Game/Character/<Name>`. Animations use that character's Skeleton and go into its `Animations` folder. Importing the same animation version updates its asset.
-6. Use **Go To** beside any imported folder in the results window to open it in the Content Browser. The window stays open.
-
-Reserve `Content/Temporal` for staging. After a successful batch save, the importer clears its files and subdirectories. A conflict, import error, or save failure retains the sources. If a later file fails after earlier assets were created, inspect those assets before retrying. Existing versioned rig folders are managed manually.
+1. Copy `unreal/TemporalImporter` into the project's `Plugins` directory, build the project Editor target, and enable **Maya Temporal Importer**.
+2. Open the Output Log and choose **Tools > Import from Temporal**. Each click logs `TemporalImporter: Import from Temporal clicked.`.
