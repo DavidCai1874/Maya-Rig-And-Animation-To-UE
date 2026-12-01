@@ -61,7 +61,7 @@ IMPLEMENT_MODULE(FTemporalImporterModule, TemporalImporter)
 // -----------------------------------------------------------------------------
 namespace
 {
-const FString CharacterRoot = TEXT("/Game/Character");
+const FString CharacterRoot = TEXT("/Game/_Universal_Assets/Characters");
 
 // Record the staging tree before import. Remove only these entries, children first.
 struct FStagedEntry
