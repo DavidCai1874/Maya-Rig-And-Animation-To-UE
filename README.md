@@ -84,7 +84,10 @@ src/maya_ue_exporter/
   auxiliary_functions.py  # Shared path validation, scene queries and FBX operations
 ```
 
-## Unreal Engine 5.8 editor menu
+## Import into Unreal Engine 5.8
 
-1. Copy `unreal/TemporalImporter` into the project's `Plugins` directory, build the project Editor target, and enable **Maya Temporal Importer**.
-2. Open the Output Log and choose **Tools > Import from Temporal**. Each click logs `TemporalImporter: Import from Temporal clicked.`.
+1. Copy `unreal/TemporalImporter` into your project's `Plugins` directory, build the Editor target and enable **Maya Temporal Importer**.
+2. Use **Fill UE Path** in Maya to stage FBXs directly inside `Content/Temporal`. Reserve this directory for the importer. Dismiss any separate automatic import prompt in Unreal Editor.
+3. Choose **Tools > Import from Temporal**. The importer checks the batch before creating assets. Unsupported or nested files, unrecognized names, existing rig conflicts, unresolved skeletons and FBX content errors block the batch. Each file issue lists its source path and reason. Click **Go To** beside it to open its containing folder in Windows Explorer, correct the file and run the command again.
+4. After preflight passes, Interchange imports rigs under `/Game/Character/<Name>` and animations under that character's `Animations` folder using its Skeleton. **Go To** beside an imported asset directory opens it in the Content Browser.
+5. After the batch is saved, the importer checks the staging tree for changes before clearing it. Import or save failures retain the sources. A failure during asset creation can leave earlier assets in the editor.

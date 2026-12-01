@@ -6,7 +6,7 @@ public class TemporalImporter : ModuleRules
     {
         PrivateDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "AssetRegistry", "ContentBrowser", "UnrealEd", "ToolMenus", "Slate", "SlateCore",
-            "InterchangeCore", "InterchangeEngine", "InterchangePipelines"
+            "InterchangeNodes", "InterchangeCore", "InterchangeEngine", "InterchangePipelines"
         });
     }
 }
